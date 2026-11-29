@@ -15,6 +15,8 @@ import time
 import operations as cal
 import tests
 
+tests.run_tests()
+
 figlet = pyfiglet.Figlet(font="standard")
 print(figlet.renderText("Smart Calculator"))
 
