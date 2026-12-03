@@ -19,33 +19,34 @@ def format_number(num):
         return str(int(num))
     return str(round(num, 8)) if isinstance(num, float) else str(num)
 
-def set_display(text, is_error=False):
+def set_display(text, error_state_=False):
     """Updates display text and shrinks font if an error message is shown."""
-    value_label.config(font=("comic sans ms", 15 if is_error else 28, "bold"))
+    value_label.config(font=("comic sans ms", 15 if error_state_ else 28, "bold"))
     display_var.set(text)
 
+operation_functions = {
+    "+": cal.addition,
+    "-": cal.subtraction,
+    "×": cal.multiplication,
+    "÷": cal.division,
+}
+
 def evaluate(num1, op, num2):
-    """Helper to call operations.py cleanly."""
-    if op == "+":
-        return cal.addition(num1, num2)
-    elif op == "-":
-        return cal.subtraction(num1, num2)
-    elif op == "×":
-        return cal.multiplication(num1, num2)
-    elif op == "÷":
-        return cal.division(num1, num2)
-    return False, "Error"
+    function = operation_functions.get(op)
+
+    if function is None:
+        return False, "Error"
+
+    return function(num1, num2)
 
 def button_click(value):
     global first_num, operator, waiting_for_second
     current = display_var.get()
 
-    # Reset error state on any new button press
     if "not allowed" in current or current == "Error":
         current = "0"
         set_display("0")
 
-    # 1. Clear
     if value == "C":
         first_num = None
         operator = None
@@ -53,7 +54,6 @@ def button_click(value):
         set_display("0")
         expression_var.set("Calculator")
 
-    # 2. Backspace (Fix #2: handles negative numbers safely)
     elif value == "⌫":
         if not waiting_for_second:
             trimmed = current[:-1]
@@ -62,26 +62,23 @@ def button_click(value):
             else:
                 set_display(trimmed)
 
-    # 3. Percentage (Reserved for Day 26)
     elif value == "%":
         pass
 
-    # 4. Operators (Fix #1 & #3: supports consecutive calculations + try/except)
     elif value in ("+", "-", "×", "÷"):
         try:
             current_val = float(current)
         except ValueError:
-            set_display("Error", is_error=True)
+            set_display("Error", error_state_=True)
             return
 
-        # If a previous operation is pending and a second number was entered, calculate it first
         if first_num is not None and operator is not None and not waiting_for_second:
             success, result = evaluate(first_num, operator, current_val)
             if success:
                 first_num = float(result)
                 set_display(format_number(first_num))
             else:
-                set_display(result, is_error=True)
+                set_display(result, error_state_=True)
                 expression_var.set("Calculator")
                 first_num = None
                 operator = None
@@ -94,27 +91,25 @@ def button_click(value):
         waiting_for_second = True
         expression_var.set(f"{format_number(first_num)} {operator}")
 
-    # 5. Equals (Fix #3: safe float conversion)
     elif value == "=":
         if first_num is not None and operator is not None:
             try:
                 second_num = float(current)
             except ValueError:
-                set_display("Error", is_error=True)
+                set_display("Error", error_state_=True)
                 return
 
             success, result = evaluate(first_num, operator, second_num)
             if success:
                 set_display(format_number(result))
             else:
-                set_display(result, is_error=True)
+                set_display(result, error_state_=True)
 
             expression_var.set("Calculator")
             first_num = None
             operator = None
             waiting_for_second = True
 
-    # 6. Decimal Point
     elif value == ".":
         if waiting_for_second:
             set_display("0.")
@@ -122,7 +117,6 @@ def button_click(value):
         elif "." not in current:
             set_display(current + ".")
 
-    # 7. Digits (0-9)
     else:
         if current == "0" or waiting_for_second:
             set_display(value)
@@ -130,7 +124,6 @@ def button_click(value):
         else:
             set_display(current + value)
 
-# --- Header ---
 header = tk.Frame(window, bg="#1e1e2e")
 header.pack(fill="x", padx=18, pady=(14, 10))
 
@@ -152,7 +145,6 @@ version = tk.Label(
 )
 version.pack(side="right")
 
-# --- Display Box ---
 display_frame = tk.Frame(window, bg="#313244", height=115)
 display_frame.pack(fill="x", padx=16, pady=(0, 14))
 display_frame.pack_propagate(False)
@@ -177,7 +169,7 @@ value_label = tk.Label(
 )
 value_label.pack(fill="x", padx=16, pady=(4, 12))
 
-# --- Keypad ---
+
 keypad = tk.Frame(window, bg="#1e1e2e")
 keypad.pack(fill="both", expand=True, padx=12)
 
