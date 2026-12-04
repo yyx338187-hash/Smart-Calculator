@@ -13,9 +13,6 @@
 import pyfiglet
 import time
 import operations as cal
-import tests
-
-tests.run_tests()
 
 figlet = pyfiglet.Figlet(font="standard")
 print(figlet.renderText("Smart Calculator"))
@@ -80,8 +77,6 @@ valids = {
 time.sleep(1.25)
 name = input("\nWelcome to Smart Calculator!\n\nWhat is your name? ")
 greet_user(name)
-
-tests.run_tests()
 
 while True:
     try:
