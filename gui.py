@@ -8,11 +8,38 @@ window.configure(bg="#1e1e2e")
 window.resizable(False, False)
 
 # --- Calculator State ---
+calculation_history = []
 display_var = tk.StringVar(value="0")
 expression_var = tk.StringVar(value="Calculator")
 first_num = None
 operator = None
 waiting_for_second = False
+history_visible = False
+
+def keyboard_input(event):
+    if event.keysym in "0123456789" and event.keysym:
+        button_click(event.char)
+
+    elif event.char in "+-*/" and event.char:
+        op_map = {
+            "+": "+",
+            "-": "-",
+            "*": "×",
+            "/": "÷"
+            }
+        button_click(op_map[event.char])
+
+    elif event.char == "\b":
+        button_click("⌫")
+    
+    elif event.char == "\r":
+        button_click("=")
+
+    elif event.char in (".", "%", "="):
+        button_click(event.char)
+
+    elif event.keysym == "Escape":
+        button_click("C")
 
 def format_number(num):
     if isinstance(num, float) and num.is_integer():
@@ -23,6 +50,19 @@ def set_display(text, error_state_=False):
     """Updates display text and shrinks font if an error message is shown."""
     value_label.config(font=("comic sans ms", 15 if error_state_ else 28, "bold"))
     display_var.set(text)
+
+def toggle_history():
+    global history_visible
+    if history_visible:
+        history_frame.pack_forget()
+        keypad.pack(fill="both", expand=True, padx=12, before=footer)
+    else:
+        history_list.delete(0, tk.END)
+        for record in reversed(calculation_history):
+            history_list.insert(tk.END, record)
+        keypad.pack_forget()
+        history_frame.pack(fill="both", expand=True, padx=16, before=footer)
+    history_visible = not history_visible
 
 operation_functions = {
     "+": cal.addition,
@@ -63,7 +103,10 @@ def button_click(value):
                 set_display(trimmed)
 
     elif value == "%":
-        pass
+        current = display_var.get()
+        number = float(current)
+        result = number / 100
+        set_display(format_number(result))
 
     elif value in ("+", "-", "×", "÷"):
         try:
@@ -102,6 +145,13 @@ def button_click(value):
             success, result = evaluate(first_num, operator, second_num)
             if success:
                 set_display(format_number(result))
+                record = (
+                    f"{format_number(first_num)} "
+                    f"{operator} "
+                    f"{format_number(second_num)} = "
+                    f"{format_number(result)}"
+                )
+                calculation_history.append(record)
             else:
                 set_display(result, error_state_=True)
 
@@ -135,6 +185,21 @@ title = tk.Label(
     fg="#cdd6f4",
 )
 title.pack(side="left")
+
+history_btn = tk.Button(
+    header,
+    text="History",
+    font=("comic sans ms", 11),
+    bg="#313244",
+    fg="#cdd6f4",
+    activebackground="#313244",
+    activeforeground="#cdd6f4",
+    relief=tk.FLAT,
+    bd=0,
+    cursor="hand2",
+    command=toggle_history,
+)
+history_btn.pack(side="left", padx=(10, 10))
 
 version = tk.Label(
     header,
@@ -216,6 +281,37 @@ for label, r, c, span, bg, fg in buttons:
     )
     btn.grid(row=r, column=c, columnspan=span, sticky="nsew", padx=5, pady=5)
 
+history_frame = tk.Frame(window, bg="#313244")
+
+history_list = tk.Listbox(
+    history_frame,
+    font=("comic sans ms", 13),
+    bg="#313244",
+    fg="#cdd6f4",
+    selectbackground="#45475a",
+    selectforeground="#cdd6f4",
+    relief=tk.FLAT,
+    bd=0,
+    highlightthickness=0,
+)
+history_list.pack(fill="both", expand=True, padx=10, pady=10)
+
+clear_history_btn = tk.Button(
+    history_frame,
+    text="Clear History",
+    font=("comic sans ms", 11),
+    bg="#f38ba8",
+    fg="#1d1d29",
+    activebackground="#f38ba8",
+    activeforeground="#1e1e2e",
+    relief=tk.FLAT,
+    bd=0,
+    cursor="hand2",
+    command=lambda: [calculation_history.clear(), history_list.delete(0, tk.END)],
+)
+
+clear_history_btn.pack(expand=True, pady=(10, 10))
+
 footer = tk.Label(
     window,
     text="Smart Calculator · GUI",
@@ -224,5 +320,7 @@ footer = tk.Label(
     fg="#a6adc8",
 )
 footer.pack(pady=(8, 12))
+
+window.bind("<KeyPress>", keyboard_input)
 
 window.mainloop()
