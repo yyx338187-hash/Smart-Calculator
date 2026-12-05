@@ -381,91 +381,50 @@ class CalculatorApp:
         return function(num1, num2)
 
     def button_click(self, value):
-        current = self.display_var.get()
-        if "not allowed" in current or current == "Error":
-            current = "0"
-            self.set_display("0")
-            self.first_num = None
-            self.operator = None
-            self.waiting_for_second = False
 
         if value == "C":
-            self.first_num = None
-            self.operator = None
-            self.waiting_for_second = False
+            self.expression = ""
+            self.just_calculated = False
+            self.error_state = False
             self.set_display("0")
             self.expression_var.set("Calculator")
+            return
+
         elif value == "⌫":
-            if not self.waiting_for_second:
-                trimmed = current[:-1]
-                self.set_display("0" if trimmed in ("", "-", "-0") else trimmed)
-        elif value == "%":
-            if self.waiting_for_second and self.operator is not None:
-                return
-            try:
-                self.set_display(self.format_number(float(current) / 100))
-            except ValueError:
-                self.set_display("Error", error_state_=True)
-        elif value in ("+", "-", "×", "÷"):
-            try:
-                current_val = float(current)
-            except ValueError:
-                self.set_display("Error", error_state_=True)
-                return
-            if self.first_num is not None and self.operator is not None:
-                if not self.waiting_for_second:
-                    success, result = self.evaluate(self.first_num, self.operator, current_val)
-                    if success:
-                        self.first_num = float(result)
-                        self.set_display(self.format_number(result))
-                    else:
-                        self.set_display(result, error_state_=True)
-                        self.expression_var.set("Calculator")
-                        self.first_num = None
-                        self.operator = None
-                        self.waiting_for_second = True
-                        return
-            else:
-                self.first_num = current_val
-            self.operator = value
-            self.waiting_for_second = True
-            self.expression_var.set(f"{self.format_number(self.first_num)} {self.operator}")
+            self.expression = self.expression[:-1]
+            self.just_calculated = False
+            self.error_state = False
+            self.set_display(self.expression or "0")
+            return
+        
         elif value == "=":
-            if self.first_num is not None and self.operator is not None and not self.waiting_for_second:
-                try:
-                    second_num = float(current)
-                except ValueError:
-                    self.set_display("Error", error_state_=True)
-                    return
-                success, result = self.evaluate(self.first_num, self.operator, second_num)
-                if success:
-                    self.set_display(self.format_number(result))
-                    record = (
-                        f"{self.format_number(self.first_num)} "
-                        f"{self.operator} "
-                        f"{self.format_number(second_num)} = "
-                        f"{self.format_number(result)}"
-                    )
-                    self.calculation_history.append(record)
-                    self.refresh_history()
-                else:
-                    self.set_display(result, error_state_=True)
-                self.expression_var.set("Calculator")
-                self.first_num = None
-                self.operator = None
-                self.waiting_for_second = True
-        elif value == ".":
-            if self.waiting_for_second:
-                self.set_display("0.")
-                self.waiting_for_second = False
-            elif "." not in current:
-                self.set_display(current + ".")
-        elif value in "0123456789" and len(value) == 1:
-            if current == "0" or self.waiting_for_second:
-                self.set_display(value)
-                self.waiting_for_second = False
-            else:
-                self.set_display(current + value)
+            if not self.expression:
+                return
+
+            success, result = self.evaluate_expression(
+                self.expression
+            )
+            
+        elif value == "%":
+            if not self.expression:
+                return
+            try:
+                result = eval(self.expression.replace("×", "*").replace("÷", "/")) * 0.01
+                self.expression = str(result)
+                self.set_display(self.format_number(result))
+                self.calculation_history.append(f"{self.expression} = {self.format_number(result)}")
+            except Exception as e:
+                self.set_display("Error", error_state_=True)
+                self.error_state = True
+
+        elif value in "+-×÷":
+            if self.just_calculated:
+                self.just_calculated = False
+            self.expression += value
+            self.set_display(self.expression)
+            return
+
+        
 
 
 if __name__ == "__main__":
