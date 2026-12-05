@@ -2,6 +2,7 @@ import tkinter as tk
 from collections import Counter
 import operations as cal
 import ast
+import re
 
 
 class CalculatorApp:
@@ -13,9 +14,6 @@ class CalculatorApp:
         self.window.resizable(False, False)
 
         # --- Calculator State ---
-        self.first_num = None
-        self.operator = None
-        self.waiting_for_second = False
         self.history_visible = False
         self.highlight_enabled = True
         self.calculation_history = []
@@ -49,10 +47,6 @@ class CalculatorApp:
         self.create_keypad()
         self.create_history_panel()
         self.create_footer()
-
-    def evaluate_expression(self, expression):
-        tree = ast.parse(expression, mode="eval")
-        return self.evaluate_node(tree.body)
 
     def evaluate_node(self, node):
         if isinstance(node, ast.Constant):
@@ -88,7 +82,7 @@ class CalculatorApp:
 
     def evaluate_expression(self, expression):
         expression = expression.replace("×", "*").replace("÷", "/")
-
+        expression = expression.replace("%", "/100")
         try:
             tree = ast.parse(expression, mode="eval")
             result = self.evaluate_node(tree.body)
@@ -313,7 +307,7 @@ class CalculatorApp:
             self.button_click("⌫")
         elif event.keysym == "Return":
             self.button_click("=")
-        elif event.char in (".", "%", "="):
+        elif event.char in (".", "%", "=", "(", ")"):
             self.button_click(event.char)
         elif event.keysym == "Escape":
             self.button_click("C")
@@ -334,33 +328,44 @@ class CalculatorApp:
         self.refresh_history()
 
     def refresh_history(self):
-        operators = {"+", "-", "×", "÷", "="}
-        numbers = [
-            word
-            for record in self.calculation_history
-            for word in record.split()
-            if word not in operators
-        ]
-        number_counts = Counter(numbers)
+            pattern = r"(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
 
-        self.history_list.config(state="normal")
-        self.history_list.delete("1.0", tk.END)
+            numbers = [
+                number
+                for record in self.calculation_history
+                for number in re.findall(pattern, record)
+            ]
 
-        for record in reversed(self.calculation_history):
-            for word in record.split():
-                if self.highlight_enabled and number_counts[word] > 1:
-                    color = self.get_number_color(word)
-                    tag = f"number_{word}"
-                    self.history_list.tag_config(
-                        tag, foreground=color, font=("comic sans ms", 13, "bold")
-                    )
-                    self.history_list.insert(tk.END, word, tag)
-                else:
-                    self.history_list.insert(tk.END, word, ())
-                self.history_list.insert(tk.END, " ", ())
-            self.history_list.insert(tk.END, "\n", ())
+            number_counts = Counter(numbers)
 
-        self.history_list.config(state="disabled")
+            self.history_list.config(state="normal")
+            self.history_list.delete("1.0", tk.END)
+
+            for record in reversed(self.calculation_history):
+                tokens = re.findall(pattern + r"|.", record)
+
+                for word in tokens:
+                    if (
+                        self.highlight_enabled
+                        and number_counts[word] > 1
+                    ):
+                        color = self.get_number_color(word)
+                        tag = f"number_{word}"
+
+                        self.history_list.tag_config(
+                            tag,
+                            foreground=color,
+                            font=("comic sans ms", 13, "bold")
+                        )
+
+                        self.history_list.insert(tk.END, word, tag)
+
+                    else:
+                        self.history_list.insert(tk.END, word, ())
+
+                self.history_list.insert(tk.END, "\n", ())
+
+            self.history_list.config(state="disabled")
 
     def toggle_history(self):
         self.history_visible = not self.history_visible
@@ -398,34 +403,50 @@ class CalculatorApp:
             return
         
         elif value == "=":
-            if not self.expression:
+            if not self.expression or self.just_calculated:
                 return
 
             success, result = self.evaluate_expression(
                 self.expression
             )
+
+            if success:
+                formatted = self.format_number(result)
+
+                self.expression_var.set(f"{self.expression} =")
+                self.calculation_history.append(
+                    f"{self.expression} = {formatted}"
+                )
+
+                self.expression = formatted
+                self.set_display(formatted)
+                self.just_calculated = True
+                self.error_state = False
+                self.refresh_history()
+
+            else:
+                self.set_display(result, error_state_=True)
+                self.error_state = True
             
         elif value == "%":
-            if not self.expression:
-                return
-            try:
-                result = eval(self.expression.replace("×", "*").replace("÷", "/")) * 0.01
-                self.expression = str(result)
-                self.set_display(self.format_number(result))
-                self.calculation_history.append(f"{self.expression} = {self.format_number(result)}")
-            except Exception as e:
-                self.set_display("Error", error_state_=True)
-                self.error_state = True
-
-        elif value in "+-×÷":
-            if self.just_calculated:
+            if self.expression and not self.error_state:
+                self.expression += "%"
                 self.just_calculated = False
+                self.set_display(self.expression)
+
+        else:
+            if self.error_state:
+                self.expression = ""
+                self.error_state = False
+
+            if self.just_calculated:
+                if value not in ("+", "-", "×", "÷", "%"):
+                    self.expression = ""
+
+                self.just_calculated = False
+
             self.expression += value
             self.set_display(self.expression)
-            return
-
-        
-
 
 if __name__ == "__main__":
     root = tk.Tk()
