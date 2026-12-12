@@ -4,7 +4,6 @@ import operations as cal
 import ast
 import re
 
-
 class CalculatorApp:
     def __init__(self, window):
         self.window = window
@@ -16,11 +15,14 @@ class CalculatorApp:
         # --- Calculator State ---
         self.history_visible = False
         self.highlight_enabled = True
+        self.newest_first = True
         self.calculation_history = []
         self.number_colors = {}
         self.expression = ""
         self.just_calculated = False
         self.error_state = False
+        self.help_visible = False
+        self.animating = False
 
         self.display_var = tk.StringVar(value="0")
         self.expression_var = tk.StringVar(value="Calculator")
@@ -138,6 +140,23 @@ class CalculatorApp:
         )
         version.pack(side="right")
 
+        self.help_btn = tk.Button(
+            header,
+            text="🛈",
+            font=("Segoe UI Symbol", 12, "bold"),
+            width=2,
+            bg="#313244",
+            fg="#89b4fa",
+            activebackground="#313244",
+            activeforeground="#89b4fa",
+            relief=tk.FLAT,
+            bd=0,
+            cursor="hand2",
+            command=self.toggle_help
+        )
+
+        self.help_btn.pack(side="right", padx=(0, 2))
+
     def create_display(self):
         display_frame = tk.Frame(self.window, bg="#313244", height=115)
         display_frame.pack(fill="x", padx=16, pady=(0, 14))
@@ -229,6 +248,21 @@ class CalculatorApp:
         history_controls = tk.Frame(self.history_frame, bg="#313244")
         history_controls.pack(side="bottom", fill="x", padx=10, pady=(0, 10))
 
+        self.sort_btn = tk.Button(
+            history_controls,
+            text="↑",
+            font=("comic sans ms", 12, "bold"),
+            width=2,
+            bg="#45475a",
+            fg="#89b4fa",
+            activebackground="#45475a",
+            activeforeground="#89b4fa",
+            relief=tk.FLAT,
+            bd=0,
+            cursor="hand2",
+            command=self.toggle_sort
+        )
+
         self.highlight_btn = tk.Button(
             history_controls,
             text="H",
@@ -258,9 +292,35 @@ class CalculatorApp:
             cursor="hand2",
             command=self.clear_history,
         )
+
         clear_history_btn.pack(side="right", padx=(5, 0))
         self.highlight_btn.pack(side="right")
+        self.sort_btn.pack(side="right", padx=(0, 5))
 
+        self.help_frame = tk.Frame(
+            self.history_frame,
+            bg="#45475a"
+        )
+
+        explanations = [
+            "↑ — Newest calculations first",
+            "↓ — Oldest calculations first",
+            "H — Toggle repeated-number highlighting",
+            "C — Clear all calculation history"
+        ]
+
+        for explanation in explanations:
+            tk.Label(
+                self.help_frame,
+                text=explanation,
+                font=("comic sans ms", 10),
+                bg="#45475a",
+                fg="#cdd6f4",
+                anchor="w",
+                justify="left",
+                wraplength=210
+        ).pack(fill="x", padx=8, pady=3)
+        
         self.history_list = tk.Text(
             self.history_frame,
             font=("comic sans ms", 13),
@@ -327,6 +387,15 @@ class CalculatorApp:
         self.highlight_btn.config(text="H", fg=color, activeforeground=color)
         self.refresh_history()
 
+    def toggle_sort(self):
+        self.newest_first = not self.newest_first
+
+        self.sort_btn.config(
+            text="↑" if self.newest_first else "↓"
+        )
+
+        self.refresh_history()
+
     def refresh_history(self):
             pattern = r"(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
 
@@ -341,7 +410,12 @@ class CalculatorApp:
             self.history_list.config(state="normal")
             self.history_list.delete("1.0", tk.END)
 
-            for record in reversed(self.calculation_history):
+            if self.newest_first:
+                records = reversed(self.calculation_history)
+            else:
+                records = self.calculation_history
+
+            for record in records:
                 tokens = re.findall(pattern + r"|.", record)
 
                 for word in tokens:
@@ -368,16 +442,71 @@ class CalculatorApp:
             self.history_list.config(state="disabled")
 
     def toggle_history(self):
+        if self.animating:
+            return
+
         self.history_visible = not self.history_visible
+        self.animating = True
+
         if self.history_visible:
-            self.window.geometry("650x560")
-            self.history_frame.pack(side="right", fill="y", padx=(0, 12))
+            self.history_frame.pack(
+                side="right",
+                fill="y",
+                padx=(0, 12)
+            )
+
             self.refresh_history()
             self.history_btn.config(text="Hide History")
+            self.animate_history(650)
+
         else:
-            self.history_frame.pack_forget()
-            self.window.geometry("380x560")
             self.history_btn.config(text="History")
+            self.animate_history(380)
+
+    def toggle_help(self):
+        if not self.history_visible:
+            self.toggle_history()
+            self.help_visible = False
+
+        self.help_visible = not self.help_visible
+
+        if self.help_visible:
+            self.help_frame.pack(
+                side="bottom",
+                fill="x",
+                padx=10,
+                pady=(0, 8),
+                before=self.history_list
+            )
+        else:
+            self.help_frame.pack_forget()
+
+    def animate_history(self, target_width):
+        current_width = self.window.winfo_width()
+        difference = target_width - current_width
+
+        if abs(difference) <= 2:
+            self.window.geometry(f"{target_width}x560")
+
+            if not self.history_visible:
+                self.history_frame.pack_forget()
+
+            self.animating = False
+            return
+
+        step = int(difference * 0.2)
+
+        if step == 0:
+            step = 1 if difference > 0 else -1
+
+        new_width = current_width + step
+
+        self.window.geometry(f"{new_width}x560")
+
+        self.window.after(
+            10,
+            lambda: self.animate_history(target_width)
+        )
 
     def evaluate(self, num1, op, num2):
         function = self.operation_functions.get(op)
